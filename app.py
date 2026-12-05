@@ -11,6 +11,9 @@ WF = ["Consumer Transfers", "Business Payments", "Withdrawals", "Global Payments
 COL = {"Consumer Transfers": "#0B5D32", "Business Payments": "#C9A24B", "Withdrawals": "#8FBF8A",
        "Global Payments": "#5A5A55", "Financial Services": "#BFDCB8"}
 GREEN, DEEP, GOLD, CORAL = "#12803F", "#0B4B2C", "#C9A24B", "#D9685B"
+REPORTED_FY25_GROWTH = {"Consumer Transfers": 19.7, "Withdrawals": -1.3,
+                        "Business Payments": 27.4, "Global Payments": 12.1,
+                        "Financial Services": 5.7}
 DEFAULTS = {"fy": "All Years", "cat": "All Categories", "per": "4Y", "pres": False}
 
 
@@ -74,6 +77,11 @@ div[data-testid=stVerticalBlockBorderWrapper]{{background:#FFFCF4;border:1px sol
 .lg div{{display:flex;align-items:center;gap:8px;font-size:13px;margin:7px 0}}.lg i{{width:11px;height:11px;border-radius:50%;flex:none}}.lg b{{margin-left:auto}}
 .ins{{display:flex;gap:12px;padding:11px;margin-bottom:9px;border-radius:12px;background:#F6EFDB}}.ins .ic{{font-size:22px}}
 .ins b{{font-size:14px}}.ins .n{{color:#B28A2E;font-weight:700;font-size:13px}}.ins small{{display:block;color:#555}}
+.summary-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0 14px}}
+.summary-card{{background:#FFFCF4;border:1px solid rgba(201,162,75,.45);border-radius:14px;padding:13px 16px;min-height:95px}}
+.summary-card b{{display:block;color:#0B4B2C;margin-bottom:5px;font-size:14px}}.summary-card small{{color:#555;line-height:1.45}}
+.note{{font-size:12px;color:#69675f;margin:-4px 0 12px}}
+.implications{{padding:12px 14px;border-radius:12px;background:#F6EFDB;margin:8px 0;font-size:13px;line-height:1.5}}
 table.t{{width:100%;border-collapse:collapse;font-size:12.5px}}table.t th{{color:#0B4B2C;border-bottom:2px solid #C9A24B;padding:6px 4px;text-align:right}}
 table.t td{{padding:6px 4px;text-align:right;border-bottom:1px solid #E9DFC3}}table.t tr:nth-child(even) td{{background:#F6EFDB}}
 table.t th:first-child,table.t td:first-child{{text-align:left;font-weight:600}}table.t tr.sel td{{background:#EBDCA5}}
@@ -85,9 +93,10 @@ table.t th:first-child,table.t td:first-child{{text-align:left;font-weight:600}}
 sb = st.sidebar
 sb.markdown('<svg viewBox="0 0 220 44" width="100%"><path d="M8 30 Q50 -6 120 10" fill="none" stroke="#E4262B" stroke-width="4" stroke-linecap="round"/><text x="22" y="36" font-family="Playfair Display,serif" font-style="italic" font-weight="700" font-size="30" fill="#fff">Safaricom</text></svg><div class="brand" style="font-family:Inter;font-weight:800;letter-spacing:1px">M<span style="color:#E4262B">-</span><b>PESA</b></div><span class="pill">BRAND ANALYSIS 01</span><div class="gl"></div>', unsafe_allow_html=True)
 sb.markdown("**Filters**")
-sb.selectbox("Financial Year", ["All Years"] + YEARS, key="fy")
-sb.selectbox("Revenue Category", ["All Categories"] + CATS, key="cat")
-sb.button("↺  Reset Filters", on_click=reset, width="stretch")
+if not st.session_state.pres:
+    sb.selectbox("Financial Year", ["All Years"] + YEARS, key="fy")
+    sb.selectbox("Revenue Category", ["All Categories"] + CATS, key="cat")
+    sb.button("↺  Reset Filters", on_click=reset, width="stretch")
 sb.markdown('<div style="margin-top:18px"><svg viewBox="0 0 200 250" width="100%"><defs><radialGradient id="pg" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#2fbf6c"/><stop offset="1" stop-color="#0B4B2C"/></radialGradient></defs><ellipse cx="100" cy="150" rx="95" ry="38" fill="none" stroke="#7ED492" stroke-width="3" opacity=".6" transform="rotate(-18 100 150)"/><ellipse cx="100" cy="160" rx="80" ry="28" fill="none" stroke="#C9A24B" stroke-width="2" opacity=".7" transform="rotate(-18 100 160)"/><rect x="55" y="20" width="90" height="190" rx="16" fill="#0c1a12" stroke="#E7D49A" stroke-width="3"/><rect x="61" y="30" width="78" height="170" rx="11" fill="url(#pg)"/><text x="100" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">M-PESA</text><circle cx="100" cy="112" r="22" fill="#fff" opacity=".95"/><path d="M89 112l8 8 15-17" stroke="#12803F" stroke-width="5" fill="none" stroke-linecap="round"/><text x="100" y="156" text-anchor="middle" font-size="10" fill="#F4DC94">Transaction</text><text x="100" y="170" text-anchor="middle" font-size="10" fill="#F4DC94">Successful!</text></svg></div><div class="cap">Connecting Kenya,<br>Empowering Lives</div>', unsafe_allow_html=True)
 
 # ---------------- state & calculations ----------------
@@ -101,14 +110,24 @@ cur = val(y, sel)
 rep = df.loc[df.Year == y, "reported_total"].iloc[0]
 is_reported = all_cats and pd.notna(rep)
 rev = float(rep) if is_reported else cur
-yoy = pct(cur, val(prev, sel)) if prev else None
-g3 = pct(cur, val("FY22", sel)) if prev else None
+yoy_calc = pct(cur, val(prev, sel)) if prev else None
+reported_yoy = df.loc[df.Year == y, "reported_yoy"].iloc[0]
+yoy = float(reported_yoy) if all_cats and pd.notna(reported_yoy) else yoy_calc
+growth_base = float(df.loc[df.Year == "FY22", "reported_total"].iloc[0]) if all_cats else val("FY22", sel)
+growth_end = rev if all_cats else cur
+g3 = pct(growth_end, growth_base) if prev else None
+cagr = ((growth_end / growth_base) ** (1 / i) - 1) * 100 if i > 0 else None
 row = df[df.Year == y][CATS].iloc[0]
 big = row.idxmax()
 share = row[big] / row.sum() * 100
 if prev:
     gr = (row / df[df.Year == prev][CATS].iloc[0] - 1) * 100
     fast = gr.idxmax()
+    if all_cats and y == "FY25":
+        fast = max(REPORTED_FY25_GROWTH, key=REPORTED_FY25_GROWTH.get)
+    fast_growth = REPORTED_FY25_GROWTH[fast] if all_cats and y == "FY25" else gr[fast]
+else:
+    fast, fast_growth = None, None
 
 # ---------------- header ----------------
 bl = "".join(f'<rect x="{x}" y="{150 - h}" width="{w}" height="{h}" fill="url(#g)" opacity=".9"/>' for x, w, h in
@@ -123,6 +142,11 @@ c1.markdown(f"""<div class="hero"><svg viewBox="0 0 520 170" preserveAspectRatio
 <div class="eye">MONDAY BRAND ANALYSIS &nbsp;·&nbsp; EPISODE 01</div><div class="h1">M-PESA</div>
 <div class="h2">Where is the Growth Coming From?</div><div class="sub">FY22 – FY25 Revenue Intelligence</div></div>""", unsafe_allow_html=True)
 c2.toggle("Presentation mode", key="pres")
+if st.session_state.pres:
+    p1, p2, p3 = st.columns([1, 1, 5])
+    p1.selectbox("Financial Year", ["All Years"] + YEARS, key="fy")
+    p2.selectbox("Revenue Category", ["All Categories"] + CATS, key="cat")
+    p3.caption("Presentation mode · Use these controls before or during recording; switch Presentation mode off to restore the sidebar.")
 
 # ---------------- KPI cards ----------------
 def kpi(label, value, sub, icon, hero=False):
@@ -130,22 +154,24 @@ def kpi(label, value, sub, icon, hero=False):
 
 
 k = st.columns([1.3, 1, 1, 1])
-k[0].markdown(kpi(f"{y} Revenue" + ("" if all_cats else f" · {cat}"), f"KSh {rev:.2f}B",
+k[0].markdown(kpi(f"{y} Revenue" + (" (reported)" if is_reported else " (category sum)" if all_cats else f" · {cat}"), f"KSh {rev:.2f}B",
                   f"▲ {yoy:+.1f}% YoY" if yoy is not None else "Base year", "📊", True), unsafe_allow_html=True)
-k[1].markdown(kpi("3-Year Growth" if y == "FY25" else f"FY22 → {y} Growth", f"{g3:+.1f}%" if g3 is not None else "n/a",
-                  f"FY22 to {y}", "📈"), unsafe_allow_html=True)
+k[1].markdown(kpi("Cumulative Growth", f"{g3:+.1f}%" if g3 is not None else "n/a",
+                  f"FY22 to {y} · CAGR {cagr:+.1f}%" if cagr is not None else "FY22 base year", "📈"), unsafe_allow_html=True)
 k[2].markdown(kpi("Largest Category", big, f"KSh {row[big]:.2f}B ({share:.1f}%)", "👥"), unsafe_allow_html=True)
-k[3].markdown(kpi("Fastest-Growing Category", fast if prev else "n/a", f"{gr[fast]:+.1f}% YoY" if prev else "Base year", "🚀"), unsafe_allow_html=True)
+k[3].markdown(kpi("Fastest-Growing Category", fast if prev else "n/a", f"{fast_growth:+.1f}% reported YoY" if all_cats and y == "FY25" else f"{fast_growth:+.1f}% calculated YoY" if prev else "Base year", "🚀"), unsafe_allow_html=True)
 if is_reported:
-    st.caption(f"{y} revenue is the reported Kenya M-PESA figure (KSh 161,118.6M). Growth rates are computed from category sums, "
-               f"which total KSh {cur:.2f}B because of rounding (Safaricom reports +15.2% YoY).")
+    st.caption(f"FY25 published Kenya M-PESA revenue is KSh {rev:.2f}B (+{yoy:.1f}% reported YoY). The rounded category values sum to KSh {cur:.2f}B (+{yoy_calc:.1f}% calculated YoY).")
+
+st.markdown('<div class="summary-grid"><div class="summary-card"><b>1 · Growth accelerated through FY24</b><small>Published revenue rose from KSh 107.69B in FY22 to KSh 161.12B in FY25: +49.6% cumulative, about +14.4% CAGR.</small></div><div class="summary-card"><b>2 · Two categories led the FY25 increase</b><small>Consumer Transfers and Business Payments contributed KSh 10.36B and KSh 10.44B of the KSh 21.18B category-sum increase (98.2%).</small></div><div class="summary-card"><b>3 · Growth was uneven</b><small>Withdrawals declined KSh 0.49B (−1.3%); the other listed categories grew. The dataset shows what changed, not why.</small></div></div>', unsafe_allow_html=True)
+st.markdown('<div class="note">Published totals and category-sum calculations are shown separately because source categories are rounded to KSh 0.01B.</div>', unsafe_allow_html=True)
 
 # ---------------- trend + composition ----------------
 def card_head(t):
     st.markdown(f'<div class="ch">{t}</div>', unsafe_allow_html=True)
 
 
-LAY = dict(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Inter", size=12, color="#2B2B2B"),
+LAY = dict(template="plotly_white", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Inter", size=12, color="#2B2B2B"),
            margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h", y=1.12, x=0.5, xanchor="center"))
 left, right = st.columns([1.35, 1])
 with left, st.container(border=True):
@@ -161,8 +187,8 @@ with left, st.container(border=True):
     fig.add_scatter(x=yrs, y=[yo[v] for v in yrs], yaxis="y2", name="YoY growth", mode="lines+markers+text", line=dict(color=GOLD, width=3),
                     text=[f"{yo[v]:.1f}%" if pd.notna(yo[v]) else "" for v in yrs], textposition="top center",
                     hovertemplate="%{x}: %{y:.1f}% YoY<extra></extra>")
-    fig.update_layout(**LAY, height=340, yaxis=dict(range=[0, tot.max() * 1.3], gridcolor="#EFE6CC", title="KSh billions"),
-                      yaxis2=dict(overlaying="y", side="right", range=[-40, 32], showgrid=False, tickvals=[0, 10, 20, 30], ticksuffix="%"))
+    fig.update_layout(**LAY, height=390 if st.session_state.pres else 340, yaxis=dict(range=[0, tot.max() * 1.3], gridcolor="#EFE6CC", title="KSh billions", tickfont=dict(color="#555"), title_font=dict(color="#555")),
+                      yaxis2=dict(overlaying="y", side="right", range=[-40, 32], showgrid=False, tickvals=[0, 10, 20, 30], ticksuffix="%", tickfont=dict(color="#555")))
     st.plotly_chart(fig, width="stretch")
 
 with right, st.container(border=True):
@@ -170,8 +196,8 @@ with right, st.container(border=True):
     vals = [val(y, [c]) for c in CATS]
     fig = go.Figure(go.Pie(labels=CATS, values=vals, hole=0.62, sort=False, marker=dict(colors=[COL[c] for c in CATS], line=dict(color="#FFFCF4", width=2)),
                            pull=[0.07 if c == cat else 0 for c in CATS], textinfo="percent", textposition="outside", hovertemplate="%{label}<br>KSh %{value:.2f}B (%{percent})<extra></extra>"))
-    fig.update_layout(**{**LAY, "margin": dict(l=40, r=50, t=20, b=20)}, height=340, showlegend=False,
-                      annotations=[dict(text=f"<b>KSh {rev if all_cats else sum(vals):.2f}B</b><br>{'Total' if all_cats else 'All categories (sum)'}", showarrow=False, font=dict(size=15))])
+    fig.update_layout(**{**LAY, "margin": dict(l=40, r=50, t=20, b=20)}, height=390 if st.session_state.pres else 340, showlegend=False,
+                      annotations=[dict(text=f"<b>KSh {sum(vals):.2f}B</b><br>Category sum", showarrow=False, font=dict(size=15))])
     d1, d2 = st.columns([1.2, 1])
     d1.plotly_chart(fig, width="stretch")
     d2.markdown('<div class="lg" style="padding-top:60px">' + "".join(
@@ -190,7 +216,7 @@ with wl, st.container(border=True):
     if not prev:
         st.info("FY22 is the base year, so there is no prior-year change to show. Pick FY23, FY24 or FY25.")
     else:
-        xs, base, ys, cols, cum = list(deltas) + ["Total Increase"], [], list(deltas.values()) + [total_d], [], 0.0
+        xs, base, ys, cols, cum = list(deltas) + ["Net category change"], [], list(deltas.values()) + [total_d], [], 0.0
         for d in deltas.values():
             base.append(cum); cols.append(GREEN if d >= 0 else CORAL); cum += d
         base.append(0); cols.append(GOLD)
@@ -198,9 +224,10 @@ with wl, st.container(border=True):
                                textposition="outside", cliponaxis=False, hovertemplate="%{x}: %{y:+.2f}B<extra></extra>"))
         fig.update_layout(**LAY, height=300, yaxis=dict(gridcolor="#EFE6CC", title="Change (KSh B)", range=[min(0, min(base)) - 1, max(max(b + v for b, v in zip(base, ys)), total_d) * 1.2 + 1]))
         st.plotly_chart(fig, width="stretch")
+        st.caption("Contributions are calculated from rounded category values; the net category change can differ slightly from the change in published totals.")
 
 with wr, st.container(border=True):
-    st.markdown('<div class="ch">★ WHAT THE NUMBERS REVEAL</div>', unsafe_allow_html=True)
+    st.markdown('<div class="ch">★ MANAGEMENT FOLLOW-UP</div>', unsafe_allow_html=True)
     ins = []
     if prev:
         ins.append(("📈", f"Revenue grew {g3:+.1f}% from FY22 to {y}", f"KSh {val('FY22', sel):.2f}B → KSh {cur:.2f}B",
@@ -215,17 +242,18 @@ with wr, st.container(border=True):
     else:
         ins.append(("📊", "FY22 is the base year", f"KSh {cur:.2f}B", "Choose a later year to see growth insights."))
     st.markdown("".join(f'<div class="ins"><div class="ic">{a}</div><div><b>{b}</b><div class="n">{c}</div><small>{d}</small></div></div>' for a, b, c, d in ins), unsafe_allow_html=True)
+    st.markdown('<div class="implications"><b>Questions for management</b><br>What usage, pricing, or customer mix explains the gains in transfers and business payments? What explains the withdrawals decline? This revenue-only dataset cannot answer those questions.</div>', unsafe_allow_html=True)
 
 with st.container(border=True):
     card_head("Data Preview (KSh billions)")
-    hdr = "<tr><th>Financial Year</th>" + "".join(f"<th>{c}</th>" for c in CATS) + "<th>Sum of categories</th></tr>"
+    hdr = "<tr><th>Financial Year</th>" + "".join(f"<th>{c}</th>" for c in CATS) + "<th>Category sum</th><th>Published total</th></tr>"
     body = "".join(f'<tr class="{"sel" if r.Year == y else ""}"><td>{r.Year}</td>' + "".join(f"<td>{getattr(r, c.replace(' ', '_')):,.2f}</td>" for c in CATS)
-                   + f"<td>{r.Computed_Total:,.2f}</td></tr>" for r in df.rename(columns=lambda c: c.replace(" ", "_")).itertuples())
+                   + f"<td>{r.Computed_Total:,.2f}</td><td>{r.reported_total:,.2f}</td></tr>" for r in df.rename(columns=lambda c: c.replace(" ", "_")).itertuples())
     st.markdown(f'<table class="t">{hdr}{body}</table>', unsafe_allow_html=True)
 
 with st.expander("Methodology & data notes"):
-    st.markdown("- Category figures are the supplied dataset (KSh billions); **only the FY25 total has been checked** against Safaricom's published figures (Kenya M-PESA revenue KSh 161,118.6M, +15.2% YoY; Group KSh 161,131.2M, +15.1%).\n"
-                "- Category sums are rounded values, so FY25 sums to 161.10 vs 161.12 reported. FY22–FY24 official totals were not verified, so sums are shown and labelled as such.\n"
-                "- All growth rates and contributions are computed from the CSV. Fastest-growing category is computed (Business Payments = +27.3%, not 27.4%).")
-st.markdown('<div class="foot"><div>Source: Safaricom FY2025 Earnings Booklet. Figures in KSh billions. Calculations based on published financial data.</div><div>Turning Data into Business Insight</div></div>', unsafe_allow_html=True)
+    st.markdown("- Published Kenya M-PESA totals (KSh billions): FY22 107.69, FY23 117.19, FY24 139.91, FY25 161.12. FY25 published growth was +15.2%.\n"
+                "- Rounded category values sum to 107.70, 117.19, 139.92 and 161.10; calculated growth from these sums is +15.1% in FY25. Category-level reported FY25 growth includes Business Payments +27.4%; rounded-value calculation is +27.3%.\n"
+                "- Cumulative growth/CAGR uses published totals when all categories are selected, and category sums when filtered. Chart contributions use rounded category values. Reported totals may differ slightly due to rounding and reporting scope.")
+st.markdown('<div class="foot"><div>Sources: <a href="https://www.safaricom.co.ke/images/Downloads/FY24-Results-Booklet-9-May-2024.pdf" target="_blank">FY24 Results Booklet</a> · <a href="https://www.safaricom.co.ke/images/Downloads/FY25-Press-Release_May-9-2025.pdf" target="_blank">FY25 Results</a>. Figures in KSh billions.</div><div>Turning Data into Business Insight</div></div>', unsafe_allow_html=True)
 
